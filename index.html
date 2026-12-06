@@ -153,6 +153,12 @@ button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer
 .cell.found .tick{transform:scale(1)}
 .cell.found{cursor:default}
 .cell.nope .wrap{animation:nope .45s}
+.cell .cross{position:absolute;left:50%;top:50%;width:46%;height:46%;border-radius:50%;background:#ef4444;border:calc(.7*var(--u)) solid #fff;display:grid;place-items:center;
+  transform:translate(-50%,-50%) scale(0);transition:transform .3s cubic-bezier(.3,1.7,.5,1);box-shadow:0 calc(.6*var(--u)) calc(1.6*var(--u)) #0004;pointer-events:none;z-index:3}
+.cell .cross svg{width:60%;height:60%}
+.cell.wrong .cross{transform:translate(-50%,-50%) scale(1)}
+.cell.wrong{cursor:default}
+.cell.wrong .dino{filter:grayscale(.75) opacity(.6);transition:filter .3s}
 @keyframes nope{0%,100%{transform:translateX(0) rotate(0)}20%{transform:translateX(-7%) rotate(-6deg)}40%{transform:translateX(7%) rotate(6deg)}60%{transform:translateX(-5%) rotate(-4deg)}80%{transform:translateX(5%) rotate(4deg)}}
 .cell.hintme .wrap{animation:hintme .9s ease-in-out 3}
 @keyframes hintme{0%,100%{transform:scale(1)}50%{transform:scale(1.16) rotate(4deg)}}
@@ -897,7 +903,8 @@ async function startRound(){
     const wrap = document.createElement('div'); wrap.className = 'wrap float'; wrap.style.animationDelay = (-Math.random()*2.6) + 's';
     const dino = makeDino(d, {sil:R.sil}); wrap.appendChild(dino);
     const tick = document.createElement('div'); tick.className = 'tick'; tick.innerHTML = '<svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-    el.appendChild(wrap); el.appendChild(tick); f.appendChild(el);
+    const cross = document.createElement('div'); cross.className = 'cross'; cross.innerHTML = '<svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>';
+    el.appendChild(wrap); el.appendChild(tick); el.appendChild(cross); f.appendChild(el);
     const cell = {el, wrap, dino, d, found:false, scale: R.attr === 'size' ? SIZES[d.sz].k : .94};
     el.addEventListener('pointerdown', ev => { ev.preventDefault(); tapCell(cell, ev); });
     cells.push(cell);
@@ -922,7 +929,7 @@ function sparkle(cell){
   $('#field').appendChild(s); setTimeout(() => s.remove(), 700);
 }
 function tapCell(cell, ev){
-  if (G.busy || cell.found) return;
+  if (G.busy || cell.found || cell.wrong) return;
   Snd.unlock(); resetIdle();
   if (cell.d.match){
     cell.found = true; G.found++; G.streakWrong = 0;
@@ -934,7 +941,8 @@ function tapCell(cell, ev){
     if (G.found >= G.round.k) finishRound();
   } else {
     G.wrong++; G.streakWrong++; Snd.fx('no');
-    cell.el.classList.remove('nope'); void cell.el.offsetWidth; cell.el.classList.add('nope');
+    cell.wrong = true; cell.wrap.classList.remove('float');           // a wrong pick stays crossed out for the rest of the round
+    cell.el.classList.remove('nope'); void cell.el.offsetWidth; cell.el.classList.add('nope', 'wrong');
     setTimeout(() => cell.el.classList.remove('nope'), 480);
     if (G.streakWrong >= 2){ G.streakWrong = 0; setTimeout(giveHint, 500); }
   }
