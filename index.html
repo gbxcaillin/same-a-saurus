@@ -146,7 +146,8 @@ button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer
 @keyframes floaty{50%{transform:translateY(-3%)}}
 .cell::before{content:"";position:absolute;left:50%;top:50%;width:86%;height:86%;transform:translate(-50%,-50%) scale(.4);border-radius:50%;
   background:radial-gradient(#fff9c4,#ffe15a 60%,#ffe15a00 72%);opacity:0;transition:transform .3s cubic-bezier(.3,1.6,.5,1),opacity .2s}
-.cell.found::before{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.cell.found::before,.cell.picked::before{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.cell.picked .wrap{transform:scale(1.08)}
 .cell .tick{position:absolute;right:6%;top:6%;width:26%;height:26%;border-radius:50%;background:var(--leaf);border:calc(.6*var(--u)) solid #fff;display:grid;place-items:center;
   transform:scale(0);transition:transform .3s cubic-bezier(.3,1.8,.5,1);z-index:4;box-shadow:0 2px 6px #1b2a4a44}
 .cell .tick svg{width:62%;height:62%}
@@ -872,7 +873,7 @@ const G = {round:null, found:0, wrong:0, streakWrong:0, busy:true, idle:0, token
 function resetIdle(){ clearTimeout(G.idle); G.idle = setTimeout(giveHint, 9000); }
 function giveHint(){
   if (G.busy || !G.round) return;
-  const c = cells.filter(c => c.d.match && !c.found); if (!c.length) return;
+  const c = cells.filter(c => c.d.match && !c.found && !c.sel); if (!c.length) return;
   const t = pick(c); t.el.classList.remove('hintme'); void t.el.offsetWidth; t.el.classList.add('hintme');
   setTimeout(() => t.el.classList.remove('hintme'), 2800); resetIdle();
 }
@@ -882,7 +883,7 @@ function speakPrompt(force){
 }
 async function startRound(){
   const token = ++G.token; G.busy = true; clearTimeout(G.idle); Voice.stop();
-  const R = G.round = genRound(save.level); G.found = 0; G.wrong = 0; G.streakWrong = 0;
+  const R = G.round = genRound(save.level); G.found = 0; G.wrong = 0; G.streakWrong = 0; G.reveal = false;
   show('title', false); show('party', false); show('game', true);
   $('#game').classList.toggle('bonus', R.bonus);
   $('#levelTag').textContent = 'Level ' + R.level;
@@ -928,24 +929,38 @@ function sparkle(cell){
     e.style.background = CHEER_COL[i % CHEER_COL.length]; s.appendChild(e); }
   $('#field').appendChild(s); setTimeout(() => s.remove(), 700);
 }
+// Picks stay neutral until the child has chosen as many dinosaurs as there are stars to fill;
+// only then are they marked: a tick for each match, a red cross for each wrong one.
+const picked = () => cells.filter(c => c.sel);
+const setPips = n => $$('#pips .pip').forEach((p, i) => p.classList.toggle('on', i < n));
 function tapCell(cell, ev){
-  if (G.busy || cell.found || cell.wrong) return;
+  if (G.busy || G.reveal || cell.found || cell.wrong) return;
   Snd.unlock(); resetIdle();
-  if (cell.d.match){
-    cell.found = true; G.found++; G.streakWrong = 0;
-    cell.el.classList.remove('hintme','nope'); cell.el.classList.add('found','jump'); cell.wrap.classList.remove('float');
-    cell.dino.classList.remove('sil');
-    Snd.fx('yes', G.found-1); sparkle(cell);
-    const p = $$('#pips .pip')[G.found-1]; if (p) p.classList.add('on');
-    setTimeout(() => { cell.el.classList.remove('jump'); if (!startDance(cell.dino)) cell.wrap.classList.add('bop'); }, 480);
-    if (G.found >= G.round.k) finishRound();
-  } else {
-    G.wrong++; G.streakWrong++; Snd.fx('no');
-    cell.wrong = true; cell.wrap.classList.remove('float');           // a wrong pick stays crossed out for the rest of the round
-    cell.el.classList.remove('nope'); void cell.el.offsetWidth; cell.el.classList.add('nope', 'wrong');
-    setTimeout(() => cell.el.classList.remove('nope'), 480);
-    if (G.streakWrong >= 2){ G.streakWrong = 0; setTimeout(giveHint, 500); }
+  cell.sel = !cell.sel;                                             // tap again to change your mind
+  cell.el.classList.remove('hintme'); cell.el.classList.toggle('picked', cell.sel); Snd.fx('tap');
+  const n = picked().length; setPips(G.found + n);
+  if (G.found + n >= G.round.k) reveal();
+}
+async function reveal(){
+  const token = G.token; G.reveal = true; clearTimeout(G.idle);
+  await wait(450); if (token !== G.token) return;
+  let bad = 0;
+  for (const cell of picked()){
+    cell.sel = false; cell.el.classList.remove('picked'); cell.wrap.classList.remove('float');
+    if (cell.d.match){
+      cell.found = true; G.found++;
+      cell.el.classList.add('found','jump'); cell.dino.classList.remove('sil');
+      Snd.fx('yes', G.found-1); sparkle(cell);
+      setTimeout(() => { cell.el.classList.remove('jump'); if (!startDance(cell.dino)) cell.wrap.classList.add('bop'); }, 480);
+    } else {
+      cell.wrong = true; G.wrong++; bad++; Snd.fx('no');
+      cell.el.classList.add('nope', 'wrong'); setTimeout(() => cell.el.classList.remove('nope'), 480);
+    }
+    await wait(260); if (token !== G.token) return;
   }
+  setPips(G.found); G.reveal = false;
+  if (G.found >= G.round.k) return finishRound();
+  resetIdle(); if (bad) setTimeout(giveHint, 900);                   // some were wrong: the empty stars are still to find
 }
 async function finishRound(){
   const token = G.token; G.busy = true; clearTimeout(G.idle); Voice.stop();
